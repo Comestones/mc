@@ -2446,3 +2446,17 @@ README、服务端说明、配置示例与进度已更新，22/35（62.9%）。�
 - fixture 使用 PTY 输入 stop 正常退出并清理数据库；验收浏览器标签与本轮 Vite 服务关闭。未使用用户数据库或真实成员账户。
 
 README、服务端 API 说明与进度更新为 24/35（68.6%）。DAY23 补推已核验；DAY24 按 AGENT.MD 提交后立即推送并独立比较远程 main SHA 与 HEAD，具体结果见本轮通知与 Git 历史。下一轮仅 DAY25，不提前扩展附件开发。
+
+## 本机协同服务重启恢复验收（2026-11-25）
+
+**通过。** 北京时间 18:59:29，全新 Firefox 配置在 `http://127.0.0.1:3000/` 打开内置欢迎页 `mc/v1/ws-main/welcome-page`，读回标题“重启验收”和正文段落“这是重启前写入的”。进入编辑器前已确认该站点有 0 个 IndexedDB 数据库、0 项 localStorage 记录。
+
+| 验收步骤 | 实测结果 |
+| --- | --- |
+| 接入持久数据库 | 将原端口 `127.0.0.1:1234` 上的 `mc_sync` 从内存模式切换至 PostgreSQL 18.4，`/healthz` 返回 `status=ok`、`storage=postgresql`。切换前已转存并回读核对现有预置页面 `database-demo` 及其关联数据库 `demo-db-1` 的快照。 |
+| 写入并确认同步 | 在欢迎页修改标题并新增正文段落。两个独立 Firefox 会话显示相同内容，随后关闭两个会话。直接读取 PostgreSQL 的 `mc_yjs_documents` 表并解码快照，确认标题和段落 `b-1795604290199-3tfca` 均已提交。 |
+| 重启并用全新客户端恢复 | 将其余旧编辑会话切到维护页，协同端口的连接数由 4 降至 0。18:59:20 正常停止 `mc_sync`，确认原进程已退出、端口已关闭，此时从数据库仍能读回相同内容。18:59:23 启动服务后，进程 PID 从 `282451` 变为 `283813`，新客户端接入前连接数仍为 0。新浏览器读回的段落 ID 与写入时一致。 |
+
+停服期间、启动后首个客户端接入前以及浏览器复核后的快照 SHA-256 均为 `ea49bd5e7fe1fca91e8c4bcd86a27b9f2b8a7e9276ea7f08dea630193413a864`。PostgreSQL 在本次协同服务重启期间持续运行。
+
+本机数据库监听 `127.0.0.1:55432`，库名为 `mc_sync`，数据目录为 `~/.local/share/mc/postgresql/18/data`。用户级服务 `mc-sync.service` 通过 `mc_sync/.env.local` 读取连接配置，并依赖 `mc-postgresql.service`。登录后可用 `systemctl --user start mc-sync.service` 启动两者，用 `systemctl --user restart mc-sync.service` 复验协同服务重启。
