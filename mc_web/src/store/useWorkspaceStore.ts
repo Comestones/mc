@@ -318,7 +318,9 @@ function scheduleAutoSave(
   // 快照损坏或处于异常状态时暂停自动保存，防止覆盖受损数据
   if (current.storageStatus === 'error') return;
 
+  const adapter = storageInstance;
   const doSave = async () => {
+    if (storageInstance !== adapter) return;
     const state = get();
     if (state.storageStatus === 'error') return;
     const snapshot: WorkspaceSnapshot = {
@@ -332,7 +334,8 @@ function scheduleAutoSave(
       databases: state.databases,
     };
     try {
-      await storageInstance.save(snapshot);
+      await adapter.save(snapshot);
+      if (adapter !== storageInstance) return;
       if (storageInstance.isPersistent) {
         set({ storageStatus: 'saved', storageError: null });
       } else {
@@ -342,6 +345,7 @@ function scheduleAutoSave(
         });
       }
     } catch (err: any) {
+      if (adapter !== storageInstance) return;
       set({
         storageStatus: 'degraded',
         storageError: err?.message || 'Auto-save failed',
@@ -916,6 +920,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     },
 
     saveToStorage: async (immediate = true) => {
+      const adapter = storageInstance;
       const state = get();
       if (state.storageStatus === 'error') {
         console.warn('[saveToStorage] Skipped saving while storageStatus is "error"');
@@ -939,7 +944,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
         };
         set({ storageStatus: 'saving' });
         try {
-          await storageInstance.save(snapshot);
+          await adapter.save(snapshot);
+          if (adapter !== storageInstance) return;
           if (storageInstance.isPersistent) {
             set({ storageStatus: 'saved', storageError: null });
           } else {
@@ -949,6 +955,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
             });
           }
         } catch (e: any) {
+          if (adapter !== storageInstance) return;
           set({
             storageStatus: 'degraded',
             storageError: e?.message || 'Save failed',
@@ -996,6 +1003,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     },
 
     setStorageAdapter: (adapter: StorageAdapter) => {
+      if (autoSaveTimer) clearTimeout(autoSaveTimer);
+      autoSaveTimer = null;
       storageInstance = adapter;
     },
   };

@@ -196,6 +196,19 @@ export function cleanBlockProperties(
   delete rest.icon;
   delete rest.tone;
   delete rest.databaseId;
+  for (const key of ['attachmentId', 'name', 'size', 'contentType', 'width']) delete rest[key];
+
+  if (type === 'image' || type === 'file') {
+    if (typeof properties.attachmentId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(properties.attachmentId)) return undefined;
+    const safe = {
+      attachmentId: properties.attachmentId,
+      name: typeof properties.name === 'string' ? properties.name.slice(0, 255) : '附件',
+      size: Number.isSafeInteger(properties.size) && properties.size >= 0 ? properties.size : 0,
+      contentType: typeof properties.contentType === 'string' ? properties.contentType.slice(0, 128) : 'application/octet-stream',
+    };
+    return type === 'image' && Number.isFinite(properties.width)
+      ? { ...safe, width: Math.min(1600, Math.max(80, Math.round(properties.width))) } : safe;
+  }
 
   if (type === 'bulletList' || type === 'numberedList') {
     return {

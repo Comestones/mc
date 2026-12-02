@@ -1,130 +1,55 @@
-/**
- * 行内富文本安全 HTML 清洗工具
- * 严格白名单机制，彻底防范 XSS 脚本与事件注入
- */
+const inlineTags = new Set(['b', 'strong', 'i', 'em', 'u', 's', 'strike', 'del', 'code', 'a', 'br', 'span']);
+const skipContents = new Set(['script', 'style', 'template', 'svg', 'math', 'iframe', 'object', 'embed']);
 
-const ALLOWED_TAGS = new Set([
-  'B',
-  'STRONG',
-  'I',
-  'EM',
-  'U',
-  'S',
-  'STRIKE',
-  'DEL',
-  'CODE',
-  'A',
-  'BR',
-  'SPAN',
-]);
+function safeLink(value: string | null) {
+  const href = value?.trim();
+  return href && /^(https?:\/\/|mailto:|tel:|#|\/)/i.test(href) && !/[\u0000-\u001f\u007f<>"'\\]/.test(href) ? href : null;
+}
 
-const ALLOWED_ATTRS: Record<string, Set<string>> = {
-  A: new Set(['href', 'target', 'rel', 'title']),
-  SPAN: new Set(['class', 'className']),
-};
+/** CLI consumers have no DOM. Emit only known formatting tags and quoted, validated links. */
+function formatWithoutDom(html: string) {
+  const result: string[] = [];
+  for (const part of html.split(/(<[^<>]*>)/)) {
+    const tag = /^<(\/?)([a-z][a-z0-9]*)\b([^<>]*)>$/i.exec(part);
+    if (!tag) { result.push(part.replace(/</g, '&lt;').replace(/>/g, '&gt;')); continue; }
+    const name = tag[2].toLowerCase();
+    if (!inlineTags.has(name)) continue;
+    if (tag[1]) { result.push('</' + name + '>'); continue; }
+    const href = name === 'a' ? safeLink(/(?:^|\s)href\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag[3])?.slice(1).find(Boolean) ?? null) : null;
+    if (href) result.push('<a href="' + href + '" target="_blank" rel="noopener noreferrer">');
+    else result.push('<' + name + '>');
+  }
+  return result.join('');
+}
 
-const SAFE_URL_PATTERN = /^(https?:\/\/|mailto:|tel:|#|\/)/i;
-
-/**
- * 清洗 HTML 内容，仅保留安全白名单内的行内富文本标签与属性
- */
 export function sanitizeHtml(rawHtml: string): string {
   if (!rawHtml) return '';
-  if (typeof window === 'undefined' || typeof DOMParser === 'undefined') {
-    // 降级正则白名单清洗（Node / SSR 环境）
-    return rawHtml
-      .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-      .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '')
-      .replace(/<(iframe|object|embed|svg)\b[^<]*(?:(?!<\/\1>)<[^<]*)*<\/\1>/gi, '')
-      .replace(/\s+on[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-      .replace(/href\s*=\s*(?:"\s*javascript:[^"]*"|'\s*javascript:[^']*'|javascript:[^\s>]*)/gi, '')
-      .replace(/<a\s+[^>]*href=["']?([^"'\s>]*)["']?[^>]*>/gi, (_match, href) => {
-        if (!SAFE_URL_PATTERN.test(href.trim())) return '<a>';
-        return `<a href="${href.trim()}" target="_blank" rel="noopener noreferrer">`;
-      });
-  }
-
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(rawHtml, 'text/html');
-
-  function cleanNode(node: Node): Node | null {
-    if (node.nodeType === Node.TEXT_NODE) {
-      return node;
-    }
-
-    if (node.nodeType === Node.ELEMENT_NODE) {
-      const el = node as HTMLElement;
-      const tagName = el.tagName.toUpperCase();
-
-      // 如果不在白名单内，丢弃标签但保留其子节点
-      if (!ALLOWED_TAGS.has(tagName)) {
-        const frag = document.createDocumentFragment();
-        while (el.firstChild) {
-          const child = el.firstChild;
-          el.removeChild(child);
-          const cleanedChild = cleanNode(child);
-          if (cleanedChild) {
-            frag.appendChild(cleanedChild);
-          }
-        }
-        return frag;
+  if (typeof document === 'undefined') return formatWithoutDom(rawHtml);
+  const template = document.createElement('template');
+  template.innerHTML = rawHtml;
+  const output = document.createElement('div');
+  function copy(source: Node, target: Node, depth: number) {
+    if (depth > 64) return;
+    for (const child of Array.from(source.childNodes)) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        target.appendChild(document.createTextNode(child.textContent || ''));
+        continue;
       }
-
-      // 清洗属性
-      const allowedForTag = ALLOWED_ATTRS[tagName] || new Set();
-      const attrs = Array.from(el.attributes);
-      for (const attr of attrs) {
-        const attrName = attr.name.toLowerCase();
-        if (!allowedForTag.has(attrName)) {
-          el.removeAttribute(attr.name);
-          continue;
-        }
-
-        // 针对 href 做严格协议校验
-        if (tagName === 'A' && attrName === 'href') {
-          const hrefVal = attr.value.trim();
-          if (!SAFE_URL_PATTERN.test(hrefVal)) {
-            el.removeAttribute('href');
-          }
-        }
+      if (child.nodeType !== Node.ELEMENT_NODE) continue;
+      const element = child as Element, name = element.localName.toLowerCase();
+      if (skipContents.has(name)) continue;
+      if (!inlineTags.has(name)) { copy(element, target, depth + 1); continue; }
+      const clean = document.createElement(name);
+      if (name === 'a') {
+        const href = safeLink(element.getAttribute('href'));
+        if (href) { clean.setAttribute('href', href); clean.setAttribute('target', '_blank'); clean.setAttribute('rel', 'noopener noreferrer'); }
+        if (element.hasAttribute('title')) clean.title = element.getAttribute('title') || '';
       }
-
-      // 为超链接统一添加安全属性
-      if (tagName === 'A' && el.hasAttribute('href')) {
-        el.setAttribute('target', '_blank');
-        el.setAttribute('rel', 'noopener noreferrer');
-      }
-
-      // 递归处理子节点
-      const children = Array.from(el.childNodes);
-      for (const child of children) {
-        const cleanedChild = cleanNode(child);
-        if (cleanedChild && cleanedChild !== child) {
-          el.replaceChild(cleanedChild, child);
-        } else if (!cleanedChild) {
-          el.removeChild(child);
-        }
-      }
-
-      return el;
-    }
-
-    // 丢弃注释等无用节点
-    return null;
-  }
-
-  const body = doc.body;
-  const nodes = Array.from(body.childNodes);
-  const resultFrag = document.createDocumentFragment();
-
-  for (const node of nodes) {
-    const cleaned = cleanNode(node);
-    if (cleaned) {
-      resultFrag.appendChild(cleaned);
+      if (name === 'span' && element.classList.contains('inline-code')) clean.className = 'inline-code';
+      copy(element, clean, depth + 1);
+      target.appendChild(clean);
     }
   }
-
-  const container = document.createElement('div');
-  container.appendChild(resultFrag);
-  return container.innerHTML;
+  copy(template.content, output, 0);
+  return output.innerHTML;
 }

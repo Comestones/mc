@@ -3,13 +3,17 @@ import { AppLayout } from './components/layout/AppLayout';
 import { DocumentPage } from './pages/DocumentPage';
 import { useWorkspaceStore } from './store/useWorkspaceStore';
 
+import { getWorkspaceAccess, workspaceSocketUrl } from './auth/workspaceAccess';
+
 const CollaborationChannel = React.lazy(() => import('./collaboration/CollaborationChannel'));
 
 export const App: React.FC = () => {
-  const { theme, isHydrated, hydrateStore } = useWorkspaceStore();
+  const theme = useWorkspaceStore(state => state.theme);
+  const isHydrated = useWorkspaceStore(state => state.isHydrated);
+  const hydrateStore = useWorkspaceStore(state => state.hydrateStore);
 
   useEffect(() => {
-    hydrateStore();
+    if (!getWorkspaceAccess()) void hydrateStore();
   }, [hydrateStore]);
 
   useEffect(() => {
@@ -33,7 +37,7 @@ export const App: React.FC = () => {
 
   return (
     <AppLayout>
-      {import.meta.env.VITE_COLLABORATION_URL && <React.Suspense fallback={null}><CollaborationChannel /></React.Suspense>}
+      {workspaceSocketUrl(import.meta.env.VITE_COLLABORATION_URL) && <React.Suspense fallback={null}><CollaborationChannel /></React.Suspense>}
       <DocumentPage />
     </AppLayout>
   );

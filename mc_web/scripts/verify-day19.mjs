@@ -62,10 +62,19 @@ test('committed state survives abrupt service termination without any surviving 
 test('real database outage reports degraded health and retries dirty data after PostgreSQL restart', {timeout:40000},async t=>{
   const service=await server(t),a=client(t,service.url,{pageId:'outage-page',snapshot:page});await waitFor(()=>a.binding.ready,'outage bound');
   await waitFor(()=>persisted('mc/v1/persist-ws/outage-page',()=>true),'baseline commit');
-  await host.postgres.stop();
-  a.edit(value=>({...value,title:'Saved after outage'}));await pause(200);
-  const unavailable=await fetch(service.health);assert.equal(unavailable.status,503);assert.equal((await unavailable.json()).status,'degraded');
-  await host.postgres.start();
+  const unexpected = [];
+  function checkDisconnect(error) {
+    if (!['57P01', '57P02', 'ECONNRESET'].includes(error.code) && error.message !== 'Connection terminated unexpectedly') unexpected.push(error);
+  }
+  pool.on('error', checkDisconnect);
+  try {
+    await host.postgres.stop();
+    try {
+      a.edit(value=>({...value,title:'Saved after outage'}));await pause(200);
+      const unavailable=await fetch(service.health);assert.equal(unavailable.status,503);assert.equal((await unavailable.json()).status,'degraded');
+    } finally { await host.postgres.start(); }
+  } finally { pool.off('error', checkDisconnect); }
+  assert.deepEqual(unexpected, [], 'only the injected PostgreSQL disconnect is expected');
   await waitFor(()=>persisted('mc/v1/persist-ws/outage-page',doc=>doc.getMap('page').get('title')?.toString()==='Saved after outage'),'retry without new edits',20000);
   await waitFor(async()=> (await fetch(service.health)).status===200,'healthy after retry');
 });

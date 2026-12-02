@@ -13,7 +13,7 @@ export function PageTitleInput({ pageId, value, onChange }: { pageId: string; va
     }
     previous.current = value;
   }, [value]);
-  return <input ref={ref} type="text" aria-label="页面标题" value={draft ?? value} placeholder="无标题页面"
+  return <input ref={ref} type="text" aria-label="页面标题" maxLength={10000} value={draft ?? value} placeholder="无标题页面"
     className="w-full text-3xl sm:text-4xl font-bold bg-transparent text-text-primary-light dark:text-text-primary-dark placeholder:text-text-muted-light/40 dark:placeholder:text-text-muted-dark/40 outline-none tracking-tight py-1"
     onSelect={event => { selection.current = { start: event.currentTarget.selectionStart ?? 0, end: event.currentTarget.selectionEnd ?? 0 }; }}
     onCompositionStart={event => { composing.current = true; base.current = value; setDraft(event.currentTarget.value); }}

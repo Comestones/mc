@@ -18,6 +18,8 @@ export function collaborationUrl(value: string | undefined): string | null {
 }
 export interface SessionOptions {
   url: string;
+  token?: (() => Promise<string>) | null;
+  cacheScope?: string;
   workspaceId: string;
   pageId: string;
   kind?: 'page' | 'database';
@@ -49,7 +51,7 @@ export function createCollaborationSession(options: SessionOptions) {
     ...options.socketOptions,
   });
   const provider = new HocuspocusProvider({
-    websocketProvider: socket, name, document, awareness: options.kind === 'database' ? null : undefined, forceSyncInterval: options.forceSyncInterval ?? 15000,
+    token: options.token, websocketProvider: socket, name, document, awareness: options.kind === 'database' ? null : undefined, forceSyncInterval: options.forceSyncInterval ?? 15000,
     onStatus: ({ status }) => {
       publish(status);
       if (status === 'disconnected' && connectAfterClose) {
@@ -84,7 +86,7 @@ export function createCollaborationSession(options: SessionOptions) {
       if (disposed) return;
       options.onCacheState?.(state);
       if (state === 'error') { publish('error'); failed = true; socket.disconnect(); }
-    });
+    }, options.cacheScope);
     void cache.ready.then(success => {
       if (disposed) return;
       if (!success) { publish('error'); return; }

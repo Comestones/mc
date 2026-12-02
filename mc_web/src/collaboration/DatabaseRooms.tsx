@@ -1,3 +1,4 @@
+import { getWorkspaceAccess, workspaceSocketUrl } from '../auth/workspaceAccess';
 import type { CacheStatus } from './offlineCache';
 import { useEffect } from 'react';
 import { useWorkspaceStore } from '../store/useWorkspaceStore';
@@ -33,7 +34,8 @@ function DatabaseRoom({ databaseId, workspaceId, endpoint }: { databaseId: strin
       transport = state;
       useDatabaseChannelStore.setState(current => ({ channels: { ...current.channels, [databaseId]: { ...state, bound, cache } } }));
     };
-    const session = createCollaborationSession({ url: endpoint, kind: 'database', workspaceId, pageId: databaseId, onLocalReady: () => binding?.restore(), onCacheState: state => { cache = state; publish(transport); }, onState: state => {
+    const access = getWorkspaceAccess();
+    const session = createCollaborationSession({ url: endpoint, token: access && (() => access.tokenForRoom('database', databaseId)), cacheScope: access?.userId, kind: 'database', workspaceId, pageId: databaseId, onLocalReady: () => binding?.restore(), onCacheState: state => { cache = state; publish(transport); }, onState: state => {
       publish(state); if (state.synced) binding?.synchronize();
     } });
     binding = bindDatabase({ session, databaseId,
@@ -55,7 +57,7 @@ function DatabaseRoom({ databaseId, workspaceId, endpoint }: { databaseId: strin
   }, [databaseId, workspaceId, endpoint]);
   return null;
 }
-export function DatabaseRooms({ endpoint = import.meta.env.VITE_COLLABORATION_URL }: { endpoint?: string }) {
+export function DatabaseRooms({ endpoint = workspaceSocketUrl(import.meta.env.VITE_COLLABORATION_URL) }: { endpoint?: string }) {
   const workspaceId = useWorkspaceStore(state => state.workspace.id), pageId = useWorkspaceStore(state => state.activePageId);
   const page = useWorkspaceStore(state => state.documents[state.activePageId]);
   const databases = useWorkspaceStore(state => state.databases);

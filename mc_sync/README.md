@@ -1,4 +1,4 @@
-# mc_sync · Day 15～23 协同、鉴权与部署初始化
+# mc_sync · 协同、账户空间与附件服务
 
 要求 Node.js >= 22。使用与前端配套的 Hocuspocus 4.7.1 / Yjs 13.6.33。
 
@@ -176,7 +176,7 @@ required 模式必须同时提供 MC_SYNC_DATABASE_URL、MC_AUTH_SECRET，错误
 | GET /api/me | Authorization: Bearer accessToken | 当前用户公开字段及其工作区/角色 |
 | POST /api/auth/logout | Authorization: Bearer accessToken | 撤销当前 Session，返回 ok |
 
-只接受 Bearer 头或 Hocuspocus token 消息，不从 URL 接收凭据，不设置 Cookie。HTTP JSON 上限 4096 字节，响应 no-store，允许的浏览器 Origin 有精确 CORS 响应；无效登录统一 401，拒绝来源 403，依赖故障 503。单进程按直连 IP 限制 30 次 API 请求/分钟，最多 4 个处理中请求、1000 个限流条目；不信任 X-Forwarded-For。该限制不是分布式网关，代理场景需另配入口限制。
+只接受 Bearer 头或 Hocuspocus token 消息，不从 URL 接收凭据，不设置 Cookie。HTTP JSON 上限 4096 字节，响应 no-store，允许的浏览器 Origin 有精确 CORS 响应；无效登录统一 401，拒绝来源 403，依赖故障 503。账户与邀请接口在单进程内按来源 IP 限制每分钟 30 次，最多同时处理 4 个请求和 1000 个限流条目。直接运行时使用 TCP 对端地址。私有服务可以通过 MC_SYNC_PROXY_HOPS 指定到客户端的可信反向代理数，从转发链右侧取客户端地址。Compose 网页入口默认一层，另加宿主机 TLS 代理时设为两层。[代理配置](../deploy/README.md)
 
 JWT 固定 HS256、issuer=mc-sync、audience=mc-api，校验签名、类型、exp/iat/sub/sid，并逐次检查真实 Session 与用户禁用状态。Session 固定绝对有效期 7 天（数据库时间），刷新不延长该期限；刷新令牌为 32 字节随机值，数据库只存 SHA-256，一次性原子轮换，并发使用仅一次成功。旧 refreshToken 无法重放；accessToken 在 15 分钟内仍有效，但注销会令同一 Session 的所有访问令牌失效。秘密变更会使旧 JWT 失效；持有有效刷新令牌的客户端仍能换取新 JWT，如需全部退出还须撤销 Session。
 
@@ -224,3 +224,20 @@ GET /api/setup 返回 setupRequired/setupEnabled。数据库故障返回 503，�
 注册在同一事务/邀请行锁下校验、消费次数、创建用户与 editor 成员；唯一邮箱冲突返回 409，全部回滚，请使用已有账户登录加入。已有成员使用仍有效邀请不重复消费也不降权。数据库时钟再次检查期限，防止等待锁后使用过期邀请；失败不遗留用户或消耗次数。账户编辑器与旧匿名缓存依旧隔离。
 
 运行 npm --prefix mc_sync run verify:day24（后端 13 + 邀请集成 7），以及 mc_web 的 npm test / npm run build。沿用 setup-browser.mjs 临时数据库 fixture 可进行邀请 UI 验收；2026-10-27 实测新成员注册登录、1/2 计数及撤销拒绝，截图见 ../mc_web/benchmarks/day24-browser.jpg。
+
+## Day 25 附件与账户空间文档目录
+
+登录用户可以在自己所属的空间登记页面和数据库。启动 required 模式服务时自动应用 0003.sql，已有文档元数据沿用原 ID。以下接口使用 Bearer 访问令牌，路径参数均需 URL 编码。
+
+| 方法与路径 | 行为 |
+| --- | --- |
+| GET /api/workspaces/{space}/documents | 返回有效成员数 memberCount，以及包含类型、ID、标题、父页面、图标、封面和毫秒时间戳的 documents 数组。 |
+| POST /api/workspaces/{space}/documents | JSON 指定 kind（page 或 database）和 id。新建或合并本次提供的 title、parentId、icon、coverImage、isArchived、isFavorite 字段，返回 document。 |
+| DELETE /api/workspaces/{space}/documents/{kind}/{id} | 软删除并关闭对该房间的访问。再次提交已删除 ID 返回 410。 |
+| GET /api/workspaces/{space}/documents/{kind}/{id}/state | 返回原始 Yjs 更新，优先使用活动房间的状态，其次读取 PostgreSQL。尚未初始化时返回 204。 |
+| POST /api/workspaces/{space}/attachments?name={filename} | 使用原始二进制请求体和文件的 Content-Type，文件名需 URL 编码。最多 20 MiB，成功返回 id、name、contentType 和 size。 |
+| GET /api/workspaces/{space}/attachments/{id} | 下载附件的原始字节。编辑器可以使用 Bearer 请求并将响应转换为临时 Blob URL。文档中持久化附件 ID。 |
+
+附件需要一个预先创建的私有 S3 兼容桶。设置 MC_S3_REGION 和 MC_S3_BUCKET。MinIO 等自托管服务还可以设置 MC_S3_ENDPOINT、MC_S3_FORCE_PATH_STYLE=true。可使用 MC_S3_ACCESS_KEY_ID 与 MC_S3_SECRET_ACCESS_KEY 指定凭据，或通过 AWS SDK 默认凭据链使用部署身份。后端需要桶中对象的读、写、删除权限。[配置示例](.env.example)
+
+运行 `npm run verify:day25` 可在随机本机端口启动临时 MinIO 和 PostgreSQL，实测上传、逐字节下载、跨空间拒绝、大小上限以及文档状态。MinIO 可放在 PATH 上，或用 MC_TEST_MINIO_BIN 指向可执行文件。测试默认使用开发依赖提供的 PostgreSQL，也可用 MC_TEST_PG_BIN 指定含 initdb、pg_ctl、postgres 的本机目录。

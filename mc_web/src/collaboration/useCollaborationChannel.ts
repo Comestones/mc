@@ -1,3 +1,4 @@
+import { getWorkspaceAccess, workspaceSocketUrl } from '../auth/workspaceAccess';
 import { bindPresence } from './presence';
 import { bindPresenceDom } from './presenceDom';
 import { bindPage } from './pageBinding';
@@ -10,7 +11,7 @@ import { useCollaborationStore } from './store';
 declare global {
   interface ImportMeta { readonly env: { readonly VITE_COLLABORATION_URL?: string; readonly VITE_API_URL?: string } }
 }
-export function useCollaborationChannel(endpoint = import.meta.env.VITE_COLLABORATION_URL) {
+export function useCollaborationChannel(endpoint = workspaceSocketUrl(import.meta.env.VITE_COLLABORATION_URL)) {
   const hydrated = useWorkspaceStore(state => state.isHydrated);
   const workspaceId = useWorkspaceStore(state => state.workspace.id);
   const activePageId = useWorkspaceStore(state => state.activePageId);
@@ -28,21 +29,24 @@ export function useCollaborationChannel(endpoint = import.meta.env.VITE_COLLABOR
     try {
       const url = collaborationUrl(endpoint);
       if (!url) return;
-      session = createCollaborationSession({ url, workspaceId, pageId: activePageId, onLocalReady: () => binding?.restore(), onCacheState: cache => setState({ cache }), onState: state => {
+      const access = getWorkspaceAccess();
+      session = createCollaborationSession({ url, token: access && (() => access.tokenForRoom('page', activePageId)), cacheScope: access?.userId, workspaceId, pageId: activePageId, onLocalReady: () => binding?.restore(), onCacheState: cache => setState({ cache }), onState: state => {
         setState(state);
         if (state.synced) binding?.synchronize();
         presence?.setConnected(state.synced && !!binding?.ready);
       } });
     } catch { setState({ status: 'error', synced: false }); return; }
     if (session.document) {
+      const identity = getWorkspaceAccess();
+      const nameKey = identity ? 'mc.collaboration.name:' + encodeURIComponent(identity.base) + ':' + encodeURIComponent(identity.userId) : 'mc.collaboration.name';
       let name: string | null = null;
-      try { name = localStorage.getItem('mc.collaboration.name'); } catch { /* storage can be unavailable */ }
+      try { name = localStorage.getItem(nameKey); } catch { /* storage can be unavailable */ }
       if (session.provider?.awareness) {
-        presence = bindPresence({ document: session.document, awareness: session.provider.awareness, name,
+        presence = bindPresence({ document: session.document, awareness: session.provider.awareness, name: name || identity?.displayName || null,
           onMembers: members => setState({ members }) });
         setState({ rename: value => {
           presence?.rename(value);
-          try { localStorage.setItem('mc.collaboration.name', session.provider.awareness?.getLocalState()?.user?.name ?? ''); } catch { /* ephemeral identity still works */ }
+          try { localStorage.setItem(nameKey, session.provider.awareness?.getLocalState()?.user?.name ?? ''); } catch { /* ephemeral identity still works */ }
         } });
         removePresenceDom = bindPresenceDom(session.document, location => presence?.cursor(location));
       }

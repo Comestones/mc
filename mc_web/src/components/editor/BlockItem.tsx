@@ -24,6 +24,7 @@ import { BlockTypeSelector } from './BlockTypeSelector';
 import { CodeBlock } from './CodeBlock';
 import { QuoteBlock } from './QuoteBlock';
 import { CalloutBlock } from './CalloutBlock';
+import { AttachmentBlock } from '../../assets/AttachmentBlock';
 import { DatabaseBlock } from './DatabaseBlock';
 import { cn } from '../../utils/cn';
 import { normalizeLevel, normalizeChecked } from '../../utils/blockUtils';
@@ -138,6 +139,9 @@ export const BlockItem: React.FC<BlockItemProps> = ({
 
   const renderContent = () => {
     switch (block.type) {
+      case 'image':
+      case 'file':
+        return <AttachmentBlock block={block} onWidth={width => onUpdateProperties?.({ ...block.properties, width })} />;
       case 'heading1':
       case 'heading2':
       case 'heading3':

@@ -1,6 +1,6 @@
 import * as Y from 'yjs';
 
-const TYPES = new Set(['paragraph','heading1','heading2','heading3','bulletList','numberedList','todo','code','quote','callout','divider','database']);
+const TYPES = new Set(['paragraph','heading1','heading2','heading3','bulletList','numberedList','todo','code','quote','callout','divider','database','image','file']);
 export function seedPage(document, payload) {
   const root = document.getMap('page');
   if (root.has('schema')) return false;

@@ -1,3 +1,4 @@
+import { uniqueId } from '../utils/uniqueId.ts';
 import * as Y from 'yjs';
 import type { DatabaseProperty, DatabaseRow, DatabaseSchema, CellValue } from '../types/database.ts';
 import { VALID_PROPERTY_TYPES } from '../types/database.ts';
@@ -98,7 +99,7 @@ export function writeDatabase(doc: Y.Doc, before: DatabaseSchema, after: Databas
         shared.set('options', new Y.Map()); shared.set('optionOrder', new Y.Array());
       }
       if (!previous || previous.type !== property.type) {
-        shared.set('spec', { type: property.type, version: `${doc.clientID}-${crypto.randomUUID()}` }); changedTypes.add(id);
+        shared.set('spec', { type: property.type, version: `${doc.clientID}-${uniqueId()}` }); changedTypes.add(id);
       }
       patch(shared, (previous ?? {}) as unknown as Record<string, unknown>, property as unknown as Record<string, unknown>, ['name', 'width']);
       const options = shared.get('options') as MapType, old = Object.fromEntries((previous?.options ?? []).map(option => [option.id, option]));

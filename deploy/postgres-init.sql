@@ -1,0 +1,3 @@
+\getenv app_password MC_POSTGRES_PASSWORD
+CREATE ROLE mc LOGIN PASSWORD :'app_password';
+ALTER DATABASE mc OWNER TO mc;

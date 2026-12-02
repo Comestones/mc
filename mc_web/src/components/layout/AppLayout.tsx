@@ -1,6 +1,7 @@
 import React from 'react';
 import { Sidebar } from './Sidebar';
 import { Navbar } from './Navbar';
+import { useDesktopMenu } from '../../desktop/useDesktopMenu';
 import { SearchModal } from '../common/SearchModal';
 
 interface AppLayoutProps {
@@ -8,6 +9,7 @@ interface AppLayoutProps {
 }
 
 export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
+  useDesktopMenu();
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-background-light dark:bg-background-dark font-sans">
       {/* 1. 左侧边栏 */}

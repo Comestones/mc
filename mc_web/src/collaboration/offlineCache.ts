@@ -1,14 +1,15 @@
 import * as Y from 'yjs';
 import { fetchUpdates, type IndexeddbPersistence } from 'y-indexeddb';
 export type CacheStatus = 'loading' | 'saving' | 'saved' | 'error' | 'unavailable';
-export function cacheName(endpoint: string, room: string) {
+export function cacheName(endpoint: string, room: string, scope?: string) {
+  if (scope) return `mc.yjs.account.v1:${encodeURIComponent(scope)}:${encodeURIComponent(new URL(endpoint).href)}:${room}`;
   return `mc.yjs.v1:${encodeURIComponent(new URL(endpoint).href)}:${room}`;
 }
 /** y-indexeddb's updates/custom schema and exported replay helper, with managed transactions.
  * v9.0.12's constructor leaves open/read/write rejections unhandled. Keep error handling here,
  * and acknowledge writes on transaction completion rather than request success.
  */
-export function createOfflineCache(endpoint: string, room: string, document: Y.Doc, onState: (state: CacheStatus) => void) {
+export function createOfflineCache(endpoint: string, room: string, document: Y.Doc, onState: (state: CacheStatus) => void, scope?: string) {
   let db: IDBDatabase | undefined, disposed = false, failed = false, loaded = false, writes = 0;
   const pending = new Set<Promise<void>>();
   const publish = (state: CacheStatus) => { if (!disposed) onState(state); };
@@ -44,7 +45,7 @@ export function createOfflineCache(endpoint: string, room: string, document: Y.D
   const ready = (async () => {
     try {
       db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open(cacheName(endpoint, room));
+        const request = indexedDB.open(cacheName(endpoint, room, scope));
         let finished = false;
         const timeout = setTimeout(() => { finished = true; reject(new Error('CRDT cache open timed out')); }, 3000);
         request.onupgradeneeded = () => {

@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { searchPages } from '../../utils/searchPages';
+import { getWorkspaceAccess, refreshWorkspaceContents } from '../../auth/workspaceAccess';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Search, ArrowRight, X } from 'lucide-react';
 import { useWorkspaceStore } from '../../store/useWorkspaceStore';
 
@@ -12,6 +14,7 @@ export const SearchModal: React.FC = () => {
 
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [loadMessage, setLoadMessage] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
   // 监听全局 Ctrl+K / Cmd+K 快捷键
@@ -37,18 +40,17 @@ export const SearchModal: React.FC = () => {
     }
   }, [isSearchOpen]);
 
-  if (!isSearchOpen) return null;
+  useEffect(() => {
+    if (!isSearchOpen || !getWorkspaceAccess()) return;
+    let active = true;
+    setLoadMessage('正在读取空间内的文档…');
+    void refreshWorkspaceContents().then(() => { if (active) setLoadMessage(''); })
+      .catch(() => { if (active) setLoadMessage('部分文档尚未同步，当前显示可检索的结果。'); });
+    return () => { active = false; };
+  }, [isSearchOpen]);
 
-  // 过滤匹配的页面列表
-  const filteredDocs = Object.values(documents).filter((doc) => {
-    if (!query.trim()) return true;
-    const q = query.toLowerCase();
-    const matchTitle = (doc.title || '').toLowerCase().includes(q);
-    const matchBlock = (doc.blocks || []).some((b) =>
-      (b.content || '').toLowerCase().includes(q)
-    );
-    return matchTitle || matchBlock;
-  });
+  const filteredDocs = useMemo(() => isSearchOpen ? searchPages(documents, query) : [], [documents, query, isSearchOpen]);
+  if (!isSearchOpen) return null;
 
   const handleSelect = (docId: string) => {
     setActivePage(docId);
@@ -62,12 +64,12 @@ export const SearchModal: React.FC = () => {
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setSelectedIndex((prev) =>
-        prev === 0 ? filteredDocs.length - 1 : prev - 1
+        prev === 0 ? Math.max(0, filteredDocs.length - 1) : prev - 1
       );
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (filteredDocs[selectedIndex]) {
-        handleSelect(filteredDocs[selectedIndex].id);
+        handleSelect(filteredDocs[selectedIndex].page.id);
       }
     }
   };
@@ -78,6 +80,7 @@ export const SearchModal: React.FC = () => {
       onClick={() => setIsSearchOpen(false)}
     >
       <div
+        role="dialog" aria-modal="true" aria-label="搜索文档"
         className="w-full max-w-xl bg-surface-light dark:bg-surface-dark rounded-xl shadow-2xl border border-border-light dark:border-border-dark overflow-hidden animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
@@ -93,23 +96,23 @@ export const SearchModal: React.FC = () => {
               setSelectedIndex(0);
             }}
             onKeyDown={handleKeyDown}
-            placeholder="搜索页面标题、内容或快捷指令..."
+            placeholder="搜索页面标题或正文…"
             className="w-full bg-transparent text-sm text-text-primary-light dark:text-text-primary-dark placeholder:text-text-muted-light dark:placeholder:text-text-muted-dark outline-none"
           />
           <button
-            onClick={() => setIsSearchOpen(false)}
+            aria-label="关闭搜索" onClick={() => setIsSearchOpen(false)}
             className="p-1 rounded-md text-text-muted-light dark:text-text-muted-dark hover:bg-sidebar-hover-light dark:hover:bg-sidebar-hover-dark"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* 搜索结果列表 */}
-        <div className="max-h-80 overflow-y-auto p-2 space-y-1">
+        {loadMessage && <p role="status" className="px-4 py-1 text-xs">{loadMessage}</p>}
+        <div role="listbox" aria-label="搜索结果" className="max-h-80 overflow-y-auto p-2 space-y-1">
           {filteredDocs.length > 0 ? (
-            filteredDocs.map((doc, idx) => (
+            filteredDocs.map(({ page: doc, preview }, idx) => (
               <div
-                key={doc.id}
+                key={doc.id} role="option" aria-selected={idx === selectedIndex}
                 onClick={() => handleSelect(doc.id)}
                 className={`flex items-center justify-between px-3 py-2.5 rounded-lg cursor-pointer text-xs transition-colors ${
                   idx === selectedIndex
@@ -123,9 +126,9 @@ export const SearchModal: React.FC = () => {
                     <div className="font-medium text-text-primary-light dark:text-text-primary-dark">
                       {doc.title || '无标题页面'}
                     </div>
-                    {doc.blocks && doc.blocks[0] && (
+                    {preview && (
                       <div className="text-[11px] text-text-muted-light dark:text-text-muted-dark truncate max-w-sm">
-                        {doc.blocks[0].content || '无额外内容'}
+                        {preview}
                       </div>
                     )}
                   </div>

@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import SetupApp, { apiOrigin } from '../auth/SetupApp';
 const response=(body:unknown,status=200)=>Promise.resolve({ok:status===200,status,json:async()=>body});
 afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.restoreAllMocks();});
@@ -32,4 +32,31 @@ test('login and logout expose only server-owned workspaces and never write local
 test('double submit while pending makes one request',async()=>{
  let resolve: (value:unknown)=>void=()=>{};const fetch=vi.fn().mockImplementationOnce(()=>response({setupRequired:true,setupEnabled:true})).mockImplementation(()=>new Promise(done=>{resolve=done;}));vi.stubGlobal('fetch',fetch);
  await setupForm();const button=screen.getByRole('button',{name:'创建管理员与工作区'});fireEvent.click(button);fireEvent.click(button);expect(fetch).toHaveBeenCalledTimes(2);expect(button).toBeDisabled();resolve({ok:true,json:async()=>({created:true})});await waitFor(()=>expect(screen.getByRole('button',{name:'登录'})).toBeEnabled());
+});
+
+test('temporary refresh failure retries in place and a revoked refresh ends the session', async () => {
+  const tokens = { accessToken: 'first', refreshToken: 'one', expiresIn: 62 };
+  const fetch = vi.fn()
+    .mockImplementationOnce(() => response({ setupRequired: false, setupEnabled: true }))
+    .mockImplementationOnce(() => response(tokens))
+    .mockImplementationOnce(() => response({ user: { id:'u', displayName:'管理员', email:'u@example.test' }, workspaces: [{ id:'w', name:'续期空间', role:'owner' }] }))
+    .mockImplementationOnce(() => response({}, 429))
+    .mockImplementationOnce(() => response({ ...tokens, accessToken: 'second', refreshToken: 'two' }))
+    .mockImplementationOnce(() => response({}, 401));
+  vi.stubGlobal('fetch', fetch);
+  render(<SetupApp url="http://localhost:1234" />);
+  const login = await screen.findByRole('button', { name:'登录' });
+  fill('邮箱','u@example.test'); fill('密码','test-password-23');
+  vi.useFakeTimers();
+  try {
+    await act(async () => { fireEvent.click(login); });
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(screen.getByText('续期空间')).toBeVisible();
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(fetch).toHaveBeenCalledTimes(5);
+    expect(screen.getByText('续期空间')).toBeVisible();
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(JSON.parse(fetch.mock.calls[5][1].body)).toEqual({ refreshToken: 'two' });
+    expect(screen.getByText('会话已结束，请重新登录。')).toBeVisible();
+  } finally { vi.useRealTimers(); }
 });

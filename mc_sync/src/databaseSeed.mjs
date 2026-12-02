@@ -1,6 +1,6 @@
 import * as Y from 'yjs';
 const TYPES = new Set(['title','text','number','select','multiSelect','checkbox','date','url','createdTime']);
-const BLOCKS = new Set(['paragraph','heading1','heading2','heading3','bulletList','numberedList','todo','code','quote','callout','divider','database']);
+const BLOCKS = new Set(['paragraph','heading1','heading2','heading3','bulletList','numberedList','todo','code','quote','callout','divider','database','image','file']);
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const id = value => typeof value === 'string' && value.length > 0 && value.length <= 128 && !['__proto__','constructor','prototype'].includes(value) && !/[\u0000-\u001f\u007f]/.test(value);
 const string = (value, max = 10000) => typeof value === 'string' && value.length <= max;

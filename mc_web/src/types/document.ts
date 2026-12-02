@@ -10,7 +10,9 @@ export type BlockType =
   | 'quote'
   | 'callout'
   | 'divider'
-  | 'database';
+  | 'database'
+  | 'image'
+  | 'file';
 
 export interface ListProperties {
   level?: number;

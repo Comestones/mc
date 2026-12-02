@@ -1,4 +1,4 @@
-import { pgTable, text, uuid, timestamp, integer, boolean, primaryKey, check } from 'drizzle-orm/pg-core';
+import { pgTable, text, uuid, timestamp, integer, boolean, jsonb, primaryKey, check } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 const time = name => timestamp(name, { withTimezone: true });
 export const users = pgTable('mc_users', {
@@ -21,6 +21,7 @@ export const documentMeta = pgTable('mc_document_meta', {
   workspaceId: text('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
   kind: text('kind').notNull(), id: text('id').notNull(), createdBy: uuid('created_by').notNull().references(() => users.id),
   deletedAt: time('deleted_at'), createdAt: time('created_at').notNull().defaultNow(),
+  updatedAt: time('updated_at').notNull().defaultNow(), attributes: jsonb('attributes').notNull().default({}),
 }, table => [primaryKey({ columns: [table.workspaceId, table.kind, table.id] }), check('mc_document_kind', sql`${table.kind} IN ('page', 'database')`)]);
 export const sessions = pgTable('mc_sessions', {
   id: uuid('id').primaryKey(), userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
@@ -30,3 +31,9 @@ export const sessions = pgTable('mc_sessions', {
 export const setupState = pgTable('mc_setup_state', {
   id: integer('id').primaryKey(), completedAt: time('completed_at').notNull().defaultNow(),
 }, table => [check('mc_setup_state_id_check', sql`${table.id} = 1`)]);
+
+export const attachments = pgTable('mc_attachments', {
+  id: uuid('id').primaryKey(), workspaceId: text('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+  createdBy: uuid('created_by').notNull().references(() => users.id), name: text('name').notNull(),
+  contentType: text('content_type').notNull(), size: integer('size_bytes').notNull(), createdAt: time('created_at').notNull().defaultNow(),
+}, table => [check('mc_attachments_size_bytes_check', sql`${table.size} BETWEEN 0 AND 20971520`)]);

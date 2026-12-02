@@ -4,6 +4,20 @@
 
 ---
 
+## mc 1.0.0 · Windows 与网站
+
+[下载 Windows 10/11 x64 安装包](release/windows/mc-1.0.0-windows-x64-setup.exe) · [SHA-256 校验文件](release/windows/mc-1.0.0-windows-x64-setup.exe.sha256) · [Windows 使用与安装说明](mc_desktop/README.md)
+
+本版支持账户空间内的多人编辑、页面搜索、图片与附件、页面封面、Markdown 与 CSV 导入，以及包含原始文件的工作区 ZIP 备份。Windows 安装包按当前用户安装，未签名，缺少 WebView2 Runtime 的设备在安装时需要联网。已验证安装包结构、其中的 x64 程序和内嵌网页资源。
+
+本机站点启动后可访问 [mc 网站](http://127.0.0.1:3080/)。首次使用请读取本机私有文件 `.mc-site/setup-token` 中的初始化密钥。公网域名与 HTTPS 的部署步骤见[部署手册](deploy/README.md)。
+
+在网站上，首次部署的管理员使用部署初始化密钥创建账户和空间。随后登录，在空间卡片点击「邀请设置」生成成员链接。成员打开链接、注册并登录后，双方点击「进入工作区」，即可从同一目录打开页面。页面上方显示「协同编辑已连接」时，标题和正文可实时协作。
+
+Windows 客户端默认打开本地工作区。需要共享数据时，在「服务器设置」输入已部署网站的 HTTPS 地址并登录。服务端的 `MC_SYNC_ORIGINS` 应包含网站自身的来源和 `https://tauri.localhost`。网站和桌面端各自保存同一账户的本地缓存，通过服务器交换协同数据。桌面端按 `Ctrl+N` 新建页面，按 `Ctrl+P` 查找。网站和桌面端均可用 `Ctrl+K` 搜索标题或正文，用方向键选择后回车跳转。
+
+私有部署由 Nginx 提供网页、`/api/` 和 `/ws` 的同源入口，PostgreSQL 保存账户和协同状态，私有 S3 桶保存附件。可以先用本机地址访问，日后配置域名时再更新来源和 HTTPS 入口。[部署手册](deploy/README.md) · [编辑器文件操作](mc_web/FILES.md) · [本机站点与复验](qa/README.md) · [验收记录](DAILY_CHECK.md)
+
 ## 📚 项目核心文档导航
 
 - 📋 **[系统架构与宏观规划 (Product Architecture & Planning)](mc_software/plan.md)**: 了解项目定位、技术选型（React + Yjs + Hocuspocus + PostgreSQL + S3）、三大多维视图与系统架构。
@@ -17,14 +31,14 @@
 | :--- | :--- |
 | **前端 Web & UI** | 已实现：React 18.3.1 + TypeScript + Vite + Tailwind CSS + Lucide + Zustand；Shadcn UI 尚未接入 |
 | **编辑器与协同内核** | 已实现：自主轻量块树引擎 (`mc-block-engine`)，实现 BlockNode 1:1 双向绑定与常用块编辑；已接入可选 Yjs 通道与标题/正文编辑器双向绑定；已接入 y-indexeddb 格式的完整 CRDT 离线缓存与关闭恢复 |
-| **桌面客户端壳** | 规划：Tauri 2.0 (Rust) |
-| **后端 API & WebSocket** | 已实现：Node.js + Hocuspocus；可选 JWT/Session 认证 API 与房间授权，前端初始化/登录入口已接入，账户文档编辑入口待接入 |
-| **数据持久化与存储** | 已实现：本地 IndexedDB、可配置 PostgreSQL Yjs gzip/BYTEA 快照（pg 驱动，真实 PostgreSQL 18.4 验证）；S3 对象存储待实现 |
-| **部署形式** | 当前为 mc_web 与 mc_sync 独立 npm 工程；规划 Docker Compose 一键启动 |
+| **桌面客户端壳** | Tauri 2（Rust），Windows x64 NSIS 安装包 |
+| **后端 API & WebSocket** | 已实现：Node.js + Hocuspocus；可选 JWT/Session 认证 API 与房间授权，前端支持初始化、邀请、登录、空间目录和鉴权协同编辑 |
+| **数据持久化与存储** | 已实现：本地 IndexedDB、可配置 PostgreSQL Yjs gzip/BYTEA 快照（pg 驱动，真实 PostgreSQL 18.4 验证）；S3 兼容附件接口 |
+| **部署形式** | mc_web 与 mc_sync 可分别运行，仓库提供 Docker Compose 部署配置 |
 
 ---
 
-## 📍 当前进度与最新交付
+## Day 1 至 Day 24 历史交付
 
 截至 2026-10-27，已完成 **Day 1 至 Day 24（24 / 35，68.6%）**。本轮优先补推 DAY23，远程 main 已核验为 35352cab30d0ae7c61f39204ae1225c706d3f03e；DAY24 提交后独立核验同步结果。多维数据库支持字段编辑、Row as Page 行详情、看板和画廊；三视图 Tab、看板分组、画廊配置及组合筛选/多字段排序均可在自动保存完成后刷新恢复。
 
@@ -162,14 +176,14 @@ npm run dev
 
 另一个 PowerShell 终端中设置 `$env:VITE_COLLABORATION_URL = 'ws://127.0.0.1:1234'` 后运行 `npm --prefix mc_web run dev`；未设置该变量时为本地编辑模式。也可使用 mc_web/.env.example 创建已忽略的 .env.local。
 
-执行 `npm --prefix mc_web run verify:day15` 运行前端生命周期、真实通道与服务端专项测试（需要先安装两个工程的依赖）。[完整配置与运行说明](mc_sync/README.md)。服务已绑定页面标题、正文与数据库；可配置 PostgreSQL 持久化，未配置时为本机内存通道。DAY22 已提供可选后端 required 鉴权模式；前端默认使用 local 模式，配置 VITE_API_URL 可进入初始化、登录与邀请账户入口；账户文档编辑尚未接入。
+执行 `npm --prefix mc_web run verify:day15` 运行前端生命周期、真实通道与服务端专项测试（需要先安装两个工程的依赖）。[完整配置与运行说明](mc_sync/README.md)。服务已绑定页面标题、正文与数据库；可配置 PostgreSQL 持久化，未配置时为本机内存通道。DAY22 已提供可选后端 required 鉴权模式；前端默认使用 local 模式，配置 VITE_API_URL 可进入初始化、登录与邀请账户入口，登录后可进入所属空间。
 
 执行 `npm --prefix mc_web run verify:day16` 运行编辑器组件、真实双客户端并发和服务端初始化验收。两个客户端需使用相同工作区和页面 ID；数据库单元格已在 Day 18 接入，页面树仍待后续。
 
 
-### 每晚自动推进
+### Day 24 时的自动推进记录
 
-当前 Codex 聊天已配置每天本地时间 20:00（Asia/Shanghai）的定时继续任务，状态为 ACTIVE。每轮读取实际进度，最多完成最早未完成的一个 Day：规划 → 实现 → 自测/回归与构建 → 更新验收记录 → commit/push → 核对远程 SHA；下一轮核验 Git 状态与同步证据后，从 Day 25 S3 / MinIO 附件服务对接开始。此配置在本机 Codex 中，不是仓库内 GitHub Actions，克隆仓库不会自动启用。
+Day 24 的记录中，每晚本地时间 20:00（Asia/Shanghai）设有定时继续任务。每轮读取实际进度，最多完成最早未完成的一个 Day：规划 → 实现 → 自测/回归与构建 → 更新验收记录 → commit/push → 核对远程 SHA；当时下一项是 Day 25 S3 / MinIO 附件服务。最新进度见[研发看板](DAILY_DEVELOPMENT_PLAN.md)。此配置在本机 Codex 中，不是仓库内 GitHub Actions，克隆仓库不会自动启用。
 
 运行时须保持电脑开机且不睡眠、桌面应用运行、项目目录和网络可用、GitHub 凭据有效。定时任务沿用权限边界：本项目部分文件写入、构建和 Git 操作仍需权限允许；本轮自动继续已完成开发与验证，提交推送以验收记录和远程 SHA 为准。未来若权限不允许，会保留工作并报告阻塞。应在应用中检查首轮结果，按需要为明确的工作区/构建/Git 命令配置允许规则；不需要为了定时任务关闭全部沙箱保护。创建定时配置与每轮实际执行结果应分别核对。详见 [官方定时任务说明](https://learn.chatgpt.com/docs/automations?surface=app)。
 
@@ -185,7 +199,7 @@ Drizzle 定义用户、空间、成员、邀请码、文档元数据及持久会
 
 设置前端 `VITE_API_URL` 指向 required 后端后，首次访问必须通过管理员初始化向导。服务端需要独立的 `MC_SETUP_TOKEN`，防止首次访问者擅自认领部署。管理员、默认工作区和 owner 关系在同一事务中创建；并发只成功一次，重启或禁用管理员不会重新开放初始化。已有 DAY22 的 `0001.sql` 保持不变，新增 `0002.sql`。
 
-初始化后可登录查看真实默认空间、退出；刷新后重新登录，令牌不写入浏览器存储。该入口独立于匿名编辑器，不读取或迁移旧 JSON/CRDT 缓存；账户文档编辑与缓存归属后续接入。未设置 VITE_API_URL 时仍打开原有本地编辑器。[配置与验收](mc_sync/README.md#day-23-首次部署初始化向导)。
+初始化后可登录查看真实默认空间、退出；刷新后重新登录，令牌不写入浏览器存储。该入口独立于匿名编辑器，不读取或迁移旧 JSON/CRDT 缓存，账户编辑缓存按服务、用户与空间隔离。未设置 VITE_API_URL 时仍打开原有本地编辑器。[配置与验收](mc_sync/README.md#day-23-首次部署初始化向导)。
 
 验收：前端 175/175（新增 7 项）、初始化真实 PostgreSQL/HTTP 5/5、既有认证 9/9、后端 13/13、Day 19 持久化 7/7；TypeScript 和默认生产构建通过。真实浏览器完成创建、登录、空间确认、刷新不重开初始化、再次登录与退出，并检查默认生产编辑器入口。[浏览器截图](mc_web/benchmarks/day23-browser.jpg)。
 
@@ -194,6 +208,6 @@ Drizzle 定义用户、空间、成员、邀请码、文档元数据及持久会
 
 空间所有者可在账户空间卡片的“邀请设置”中生成链接，设置 1–720 小时有效期及 1–100 次使用上限，查看使用计数、撤销邀请。链接仅创建时显示；数据库仅保存随机令牌摘要。受邀者打开链接检查目标空间，注册后直接成为该空间普通成员，登录即可确认；已有账户先登录再加入，原有成员不会被降权或重复消耗次数。
 
-邀请消费、账户创建、成员关系及次数更新在 PostgreSQL 单事务内完成，过期/撤销/耗尽及创建者失去所有者权限时拒绝。前端仍与匿名编辑缓存隔离，账户编辑入口待后续接入。
+邀请消费、账户创建、成员关系及次数更新在 PostgreSQL 单事务内完成，过期/撤销/耗尽及创建者失去所有者权限时拒绝。前端仍与匿名编辑缓存隔离，登录后可从空间卡片进入编辑器。
 
 验证：前端 181/181、邀请集成 7/7、后端 13/13、认证 9/9、初始化 5/5；TypeScript/默认生产构建通过。真实浏览器验证生成 → 注册 → 成员登录 → 计数 → 撤销拒绝，见 [验收截图](mc_web/benchmarks/day24-browser.jpg) 与 [验收记录](DAILY_CHECK.md)。

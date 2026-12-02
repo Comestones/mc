@@ -1,3 +1,5 @@
+import { useEditorFiles } from '../../assets/useEditorFiles';
+import { Paperclip } from 'lucide-react';
 import { editorBinding } from '../../collaboration/editorBridge';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { BlockNode, BlockType } from '../../types/document';
@@ -1775,7 +1777,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
         recordHistoryNow: true,
         focus: { blockId: fallback[0].id, offset: 0 },
       });
-    } else if (lastBlock.type === 'divider') {
+    } else if (['divider', 'file', 'image'].includes(lastBlock.type)) {
       const newBlock = createDefaultParagraph();
       const next = [...current, newBlock];
       commitBlocks(next, {
@@ -1787,9 +1789,17 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
     }
   };
 
+  const files = useEditorFiles(editorContainerRef, documentId, (block, anchor) => {
+    const current = blocksRef.current;
+    const found = anchor ? current.findIndex(item => item.id === anchor) : -1;
+    const index = found === -1 ? current.length : found + 1;
+    commitBlocks([...current.slice(0, index), block, ...current.slice(index)], { recordHistoryNow: true });
+  });
+
   return (
     <div
       ref={editorContainerRef}
+      {...files.handlers}
       className={cn("space-y-1 mt-4 min-h-[300px] cursor-text pb-24 relative", className)}
       onClick={handleBottomClick}
     >
@@ -1822,7 +1832,7 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
           onClearCursorFocus={() => setCursorFocus(null)}
           onChangeContent={(content) => handleChangeContent(idx, content)}
           onChangeType={(newType) => handleChangeType(idx, newType)}
-          onUpdateProperties={(props) => handleUpdateProperties(idx, props)}
+          onUpdateProperties={(props) => handleUpdateProperties(blocksRef.current.findIndex(item => item.id === block.id), props)}
           onSplit={(offset) => handleSplit(idx, offset)}
           onMergeUp={() => handleMergeUp(idx)}
           onIndent={() => handleIndent(idx)}
@@ -1843,6 +1853,13 @@ export const BlockEditor: React.FC<BlockEditorProps> = ({
           onSlashKeyDown={handleSlashKeyDown}
         />
       ))}
+
+      <label className="mt-3 inline-flex cursor-pointer items-center gap-1 text-xs text-gray-500 hover:text-blue-600 focus-within:ring">
+        <Paperclip size={14} />插入附件
+        <input type="file" multiple className="sr-only" aria-label="插入附件" disabled={files.busy}
+          onChange={event => { void files.receive(Array.from(event.target.files || [])); event.target.value = ''; }} />
+      </label>
+      {files.status && <span className="ml-2 text-xs" role="status">{files.status}</span>}
 
       {/* Day 5: 快捷斜杠指令浮层 */}
       <SlashCommandMenu

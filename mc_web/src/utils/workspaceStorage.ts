@@ -246,7 +246,7 @@ export class IndexedDBStorage implements StorageAdapter {
   public readonly isPersistent = true;
   public readonly kind = 'indexeddb' as const;
 
-  constructor(customFactory?: IDBFactory) {
+  constructor(customFactory?: IDBFactory, private dbName = DB_NAME) {
     this.customFactory = customFactory;
   }
 
@@ -275,7 +275,7 @@ export class IndexedDBStorage implements StorageAdapter {
       } catch (e) {
         return reject(e);
       }
-      const request = factory.open(DB_NAME, DB_VERSION);
+      const request = factory.open(this.dbName, DB_VERSION);
 
       request.onupgradeneeded = () => {
         const db = request.result;
@@ -418,12 +418,13 @@ export class IndexedDBStorage implements StorageAdapter {
 export function createWorkspaceStorage(options?: {
   customFactory?: IDBFactory;
   forceMemory?: boolean;
+  dbName?: string;
 }): StorageAdapter {
   if (options?.forceMemory) {
     return new MemoryStorage();
   }
 
-  const idb = new IndexedDBStorage(options?.customFactory);
+  const idb = new IndexedDBStorage(options?.customFactory, options?.dbName);
   if (idb.isAvailable) {
     return idb;
   }

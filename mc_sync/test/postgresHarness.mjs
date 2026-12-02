@@ -1,46 +1,50 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { once } from 'node:events';
-import EmbeddedPostgres from 'embedded-postgres';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import { randomBytes } from 'node:crypto';
+
+const run = promisify(execFile);
 export async function startTestPostgres() {
-  const parent = path.resolve(tmpdir()), directory = await mkdtemp(path.join(parent, 'mc-day19-'));
+  const platform = process.platform === 'win32' ? 'windows' : process.platform;
+  const binaries = process.env.MC_TEST_PG_BIN;
+  const suffix = process.platform === 'win32' ? '.exe' : '';
+  const { initdb, pg_ctl } = binaries
+    ? { initdb: path.join(binaries, 'initdb' + suffix), pg_ctl: path.join(binaries, 'pg_ctl' + suffix) }
+    : await import(`@embedded-postgres/${platform}-${process.arch}`);
   const port = await new Promise((resolve, reject) => {
-    const socket = net.createServer(); socket.on('error', reject); socket.listen(0, '127.0.0.1', () => { const { port } = socket.address(); socket.close(() => resolve(port)); });
+    const server = net.createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)); });
   });
-  const password = randomBytes(18).toString('hex');
-  const postgres = new EmbeddedPostgres({ databaseDir: directory, user: 'mc_test', password, port, persistent: true,
-    initdbFlags: ['--encoding=UTF8'], postgresFlags: ['-h', '127.0.0.1', '-c', 'max_connections=30'], onLog: () => {}, onError: () => {} });
-  // pg_ctl waits for the cluster and its workers; Windows taskkill can leave inherited
-  // worker pipes open. Clear the runner handle after confirmed exit (its exit hook
-  // otherwise waits for an exit event that has already happened).
-  async function stopCluster(mode = 'fast') {
-    const child = postgres.process;
-    if (!child) return;
-    if (child.exitCode === null && child.signalCode === null) {
-      const exited = once(child, 'exit');
-      const platform = process.platform === 'win32' ? 'windows' : process.platform;
-      const { pg_ctl } = await import(`@embedded-postgres/${platform}-${process.arch}`);
-      await promisify(execFile)(pg_ctl, ['stop', '-D', directory, '-m', mode, '-w', '-t', '10'], { timeout: 15000, windowsHide: true });
-      await exited;
-    }
-    child.stdout?.destroy(); child.stderr?.destroy();
-    postgres.process = undefined;
+  const directory = await mkdtemp(path.join(tmpdir(), 'mc-test-pg-'));
+  const data = path.join(directory, 'data'), pwfile = path.join(directory, 'password');
+  const password = randomBytes(24).toString('hex');
+  const exec = (binary, args) => run(binary, args, {timeout: 30000, windowsHide: true});
+  const socket = process.platform === 'win32' ? '' : " -k '" + directory.replaceAll("'", "'\\''") + "'";
+  const options = '-h 127.0.0.1 -p ' + port + ' -c max_connections=30' + socket;
+  let started = false;
+  async function start() {
+    await exec(pg_ctl, ['start','-D',data,'-l',path.join(directory,'server.log'),'-o',options,'-w','-t','20']);
+    started = true;
   }
-  async function cleanup() {
-    const target = path.resolve(directory);
-    if (path.dirname(target) !== parent || !path.basename(target).startsWith('mc-day19-')) throw new Error('Refusing cleanup outside test directory');
-    await rm(target, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  async function stop(mode) {
+    if (!started) return;
+    await exec(pg_ctl, ['stop','-D',data,'-m',mode,'-w','-t','15']);
+    started = false;
   }
-  try { await postgres.initialise(); await postgres.start(); }
-  catch (error) { await stopCluster(); await cleanup(); throw error; }
-  return { postgres: { start: () => postgres.start(), stop: () => stopCluster('immediate') }, url: `postgresql://mc_test:${password}@127.0.0.1:${port}/postgres`,
-    async stop() {
-      await stopCluster();
-      await cleanup();
-    } };
+  try {
+    await writeFile(pwfile, password, {mode:0o600});
+    await exec(initdb, ['-D',data,'-U','mc_test','--pwfile',pwfile,'--encoding=UTF8','--locale=C','--auth=scram-sha-256']);
+    await rm(pwfile);
+    await start();
+  } catch (error) {
+    await stop('fast');
+    await rm(directory, {recursive:true, force:true});
+    throw error;
+  }
+  return { postgres:{ start, stop:() => stop('immediate') }, url:`postgresql://mc_test:${password}@127.0.0.1:${port}/postgres`,
+    async stop() { await stop('fast'); await rm(directory,{recursive:true,force:true,maxRetries:10,retryDelay:100}); } };
 }

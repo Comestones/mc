@@ -1,3 +1,4 @@
+import { uniqueId } from '../../../utils/uniqueId.ts';
 import { useId, useState } from 'react';
 import type { DatabaseFilter, DatabaseQuery, FilterOperator } from '../../../types/database';
 import { useWorkspaceStore } from '../../../store/useWorkspaceStore';
@@ -55,7 +56,7 @@ export function DatabaseQueryControls({ databaseId }: { databaseId: string }) {
             <button type="button" aria-label={`删除筛选 ${index + 1}`} className="px-2 py-1 text-red-600" onClick={() => change(current => ({ ...current, filters: current.filters.filter(rule => rule.id !== filter.id) }))}>删除</button>
           </div>;
         })}
-        <button type="button" className="text-blue-600 py-1" onClick={() => change(current => ({ ...current, filters: [...current.filters, { id: crypto.randomUUID(), propertyId: fields[0].id, propertyType: fields[0].type, operator: filterOperators(fields[0].type)[0], value: null }] }))}>+ 添加筛选</button>
+        <button type="button" className="text-blue-600 py-1" onClick={() => change(current => ({ ...current, filters: [...current.filters, { id: uniqueId(), propertyId: fields[0].id, propertyType: fields[0].type, operator: filterOperators(fields[0].type)[0], value: null }] }))}>+ 添加筛选</button>
       </fieldset>
       <fieldset className="space-y-2">
         <legend className="font-medium mb-2">排序 · 从上到下按优先级</legend>

@@ -1,3 +1,4 @@
+import { uniqueId } from '../utils/uniqueId.ts';
 import type { DatabaseSchema } from '../types/database.ts';
 import type { createCollaborationSession } from './session.ts';
 import { readDatabase, sharedDatabase, writeDatabase } from './databaseModel.ts';
@@ -7,7 +8,7 @@ export function bindDatabase(options: {
   getSnapshot: () => DatabaseSchema | null; onSnapshot: (value: DatabaseSchema | null) => void; onReady?: () => void;
 }) {
   const { session, databaseId, getSnapshot, onSnapshot } = options, root = session.document.getMap('database');
-  const initial = getSnapshot(), source = `${session.document.clientID}-${crypto.randomUUID()}`;
+  const initial = getSnapshot(), source = `${session.document.clientID}-${uniqueId()}`;
   let sent: DatabaseSchema | null = null, reflected = initial, ready = false, synced = false, disposed = false, reflecting = false;
   function reflect() {
     if (disposed || !synced || root.get('schema') !== 1 || root.get('id') !== databaseId) return;

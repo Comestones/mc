@@ -1,0 +1,60 @@
+MC Day 34 | Linux Docker Compose | PASS
+2026-12-01 11:45–11:47 +0800 (Asia/Shanghai)
+
+Deployment
+Local Ubuntu 24.04 KVM guest, Linux amd64, 3 vCPU, 3 GiB RAM.
+Compose project mc-kvm-day34; dedicated PostgreSQL and MinIO volumes.
+Host HTTP entry during the test: http://127.0.0.1:3088 (loopback forwarding to guest port 8080).
+Five amd64 Docker Official Images were verified and loaded into the guest before the build.
+Web: production Vite build served by Nginx. Sync: production Node image.
+MinIO server 9e49d5e7a648 and client 7394ce0dd2a8 were built from the pinned Go modules.
+The guest bridged public module downloads to https://proxy.golang.org with Go checksum verification enabled.
+Final deploy/MinIO.Dockerfile sha256: 3d4b097a7340597ad7d9dac721138ad9b6d87bfcecac522a8f3f5c3d6066b2c0
+
+Commands (guest project directory; bootstrap and application credentials omitted)
+docker compose -p mc-kvm-day34 config --quiet
+docker compose -p mc-kvm-day34 build
+docker compose -p mc-kvm-day34 build --build-arg GOPROXY=http://172.17.0.1:18652 minio
+docker compose -p mc-kvm-day34 up --no-build --detach --wait --wait-timeout 180
+docker compose -p mc-kvm-day34 ps --all
+
+Fresh deployment through the Nginx entry point
+/ HTTP 200 mc web
+/healthz HTTP 200 {"status":"ok","service":"mc-sync","authentication":"required","storage":"postgresql","protocol":"mc/v1","persistence":{"healthy":true,"pendingDocuments":0,"loadErrors":0}}
+/api/setup HTTP 200 {"setupRequired":true,"setupEnabled":true}
+
+Host browser: Microsoft Edge (Chromium), two isolated Playwright contexts.
+Command: node qa/website.mjs (MC_QA_URL=http://127.0.0.1:3088)
+PASS 管理员初始化、登录
+PASS 邀请注册、成员登录
+PASS 两账户页面发现、成员数和双向实时协同
+PASS 正文模糊搜索及键盘跳转
+PASS MinIO 上传、受邀成员下载，文件字节一致
+PASS 拖入 PDF、粘贴图片、灯箱与跨会话拖动缩放
+PASS 选择预设和上传封面，第二个会话读回私有图片
+PASS Markdown 资源包和工作区备份包含原始附件及封面
+PASS CSV 转多维数据库，成员读取同一行
+PASS Markdown 文件导入为可编辑页面
+PASS 成员跨页面备份包含未打开的文档正文与数据库行
+{"initialResponseMs":12.300000000745058,"domContentLoadedMs":68}
+Browser process exit: 0
+
+Persistence across docker compose stop and docker compose up --no-build --detach --wait
+Docker Engine 29.1.3 / linux / amd64
+Docker Compose version 2.40.3+ds1-0ubuntu1~24.04.1
+postgres (PostgreSQL) 18.7
+web healthy
+sync healthy
+postgres healthy
+minio healthy
+init-bucket exited / 0
+users|memberships|documents|attachments|Yjs -> 2|2|4|3|4
+After stop/up counts -> 2|2|4|3|4
+After stop/up setupRequired=false
+After stop/up: S3 GET matched fixture bytes for 1 PDF, 1 pasted image, and 1 cover image.
+Restart verification exit: 0
+
+Final state
+Graceful docker compose stop and guest poweroff completed. Host loopback 3088 closed.
+Native host port 3087 had no listener. The existing service on port 3080 returned HTTP 200 /healthz (ok).
+The temporary guest disk, SSH identity, cloud-init seed and downloaded image archives were removed after verification.

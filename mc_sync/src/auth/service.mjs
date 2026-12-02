@@ -1,3 +1,4 @@
+import { workspaceService } from './workspaces.mjs';
 import { createInvites } from './invites.mjs';
 import pg from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -32,9 +33,10 @@ export function createAuthService({ databaseUrl, secret, setupToken, accessSecon
   });
   return {
     db,
+    ...workspaceService(pool, AuthError),
     ...createInvites(pool, liveSession, AuthError),
     async initialize() {
-      const migrations = await Promise.all(['0001.sql', '0002.sql'].map(async name => (await readFile(new URL(name, import.meta.url), 'utf8')).replaceAll('\r\n', '\n')));
+      const migrations = await Promise.all(['0001.sql', '0002.sql', '0003.sql'].map(async name => (await readFile(new URL(name, import.meta.url), 'utf8')).replaceAll('\r\n', '\n')));
       const client = await pool.connect();
       try {
         await client.query('BEGIN');

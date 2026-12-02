@@ -1,0 +1,36 @@
+name: Windows installer
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install web and desktop dependencies
+        run: |
+          npm ci --prefix mc_web --registry=https://registry.npmjs.org --replace-registry-host=always
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --prefix mc_desktop --include=optional
+      - name: Build x64 installer
+        run: |
+          rustup toolchain install stable --profile minimal --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm --prefix mc_desktop run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis -- --locked
+      - name: Install, open workspace, and uninstall
+        shell: pwsh
+        run: mc_desktop/smoke-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mc-windows-x64
+          path: |
+            mc_desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
+            mc_desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.sha256
+          if-no-files-found: error

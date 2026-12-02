@@ -1,0 +1,4 @@
+*
+!MinIO.Dockerfile
+!init-bucket.sh
+!attachment-policy.json

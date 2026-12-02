@@ -41,6 +41,8 @@ const ICON_MAP: Record<BlockType, React.ReactNode> = {
   quote: <Quote className="w-4 h-4" />,
   callout: <Lightbulb className="w-4 h-4" />,
   divider: <Minus className="w-4 h-4" />,
+  image: null,
+  file: null,
   database: <Pilcrow className="w-4 h-4" />,
 };
 

@@ -1,0 +1,75 @@
+name: Day 34 website acceptance
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  website:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    env:
+      COMPOSE_PROJECT_NAME: mc-website-${{ github.run_id }}-${{ github.run_attempt }}
+      MC_QA_URL: http://127.0.0.1:8080
+      MC_QA_ARTIFACTS: ${{ github.workspace }}/qa-artifacts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: qa/package-lock.json
+
+      - name: Install the pinned QA browser
+        working-directory: qa
+        run: |
+          npm ci --no-audit --no-fund
+          ./node_modules/.bin/playwright-core install --with-deps --no-shell chromium
+          browser_path=$(node -p "require('playwright-core').chromium.executablePath()")
+          test -x "$browser_path"
+          echo "MC_QA_BROWSER=$browser_path" >> "$GITHUB_ENV"
+
+      - name: Prepare an empty Compose workspace
+        run: |
+          python3 deploy/init-env.py
+          while IFS='=' read -r key value; do
+            case "$key" in
+              MC_PG_ADMIN_PASSWORD|MC_POSTGRES_PASSWORD|MC_AUTH_SECRET|MC_SETUP_TOKEN|MINIO_ROOT_PASSWORD|MC_S3_SECRET_ACCESS_KEY)
+                echo "::add-mask::$value" ;;
+            esac
+          done < .env
+          mkdir -p "$MC_QA_ARTIFACTS"
+          docker compose config --quiet
+
+      - name: Build and start the deployment
+        run: |
+          docker compose build
+          docker compose up --no-build --detach --wait --wait-timeout 240
+
+      - name: Exercise the website as owner and invited member
+        run: |
+          source .env
+          export MC_QA_SETUP_TOKEN="$MC_SETUP_TOKEN"
+          node qa/website.mjs | tee "$MC_QA_ARTIFACTS/browser.log"
+
+      - name: Show service status on failure
+        if: failure()
+        run: |
+          docker compose ps --all
+          docker compose logs --no-color --tail 80
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: day34-website-${{ github.run_id }}-${{ github.run_attempt }}
+          path: qa-artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Remove the test containers and volumes
+        if: always() && hashFiles('.env') != ''
+        run: docker compose down --volumes --remove-orphans

@@ -1,12 +1,14 @@
-import { call, message } from './api';
+import { ApiError, call, message } from './api';
 import { InvitePanel, RedeemInvite } from './Invites';
 import React, { useEffect, useRef, useState } from 'react';
+
+const AccountWorkspace = React.lazy(() => import('./AccountWorkspace'));
 
 type Setup = { setupRequired: boolean; setupEnabled: boolean };
 type Tokens = { accessToken: string; refreshToken: string; expiresIn: number };
 type Account = { user: { id: string; displayName: string; email: string }; workspaces: { id: string; name: string; role: string }[] };
 export function apiOrigin(value: string): string {
-  const url = new URL(value);
+  const url = new URL(value === '/' ? window.location.origin : value);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname !== '/') throw new Error('账户服务地址配置无效');
   return url.origin;
 }
@@ -19,6 +21,7 @@ export default function SetupApp({ url }: { url: string }) {
   const [setup, setSetup] = useState<Setup | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
   const [tokens, setTokens] = useState<Tokens | null>(null);
+  const [selectedSpace, setSelectedSpace] = useState('');
   const [error, setError] = useState(''); const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false); const [revision, setRevision] = useState(0);
   const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
@@ -35,13 +38,23 @@ export default function SetupApp({ url }: { url: string }) {
   useEffect(() => {
     if (!tokens) return;
     let cancelled = false;
-    const timer = setTimeout(() => {
-      void call<Tokens>(base, '/api/auth/refresh', { refreshToken: tokens.refreshToken }).then(next => {
+    const refreshToken = tokens.refreshToken;
+    let retryMs = 2000;
+    let timer = setTimeout(refresh, Math.max(1000, (tokens.expiresIn - 60) * 1000));
+    async function refresh() {
+      try {
+        const next = await call<Tokens>(base, '/api/auth/refresh', { refreshToken });
         if (!cancelled) setTokens(next);
-      }).catch(() => {
-        if (!cancelled) { setTokens(null); setAccount(null); setNotice('会话已结束，请重新登录。'); }
-      });
-    }, Math.max(1000, (tokens.expiresIn - 60) * 1000));
+      } catch (cause) {
+        if (cancelled) return;
+        if (cause instanceof ApiError && [400, 401, 403].includes(cause.status)) {
+          setTokens(null); setAccount(null); setSelectedSpace(''); setNotice('会话已结束，请重新登录。');
+          return;
+        }
+        timer = setTimeout(refresh, retryMs);
+        retryMs = Math.min(30000, retryMs * 2);
+      }
+    }
     return () => { cancelled = true; clearTimeout(timer); };
   }, [base, tokens]);
   async function submit(event: React.FormEvent) {
@@ -72,10 +85,14 @@ export default function SetupApp({ url }: { url: string }) {
     submitting.current = true; setBusy(true); setError(''); const current = ++operation.current;
     try {
       await call(base, '/api/auth/logout', {}, tokens.accessToken);
-      if (mounted.current && current === operation.current) { setAccount(null); setTokens(null); setNotice('已退出登录。'); }
+      if (mounted.current && current === operation.current) { setAccount(null); setTokens(null); setSelectedSpace(''); setNotice('已退出登录。'); }
     } catch (cause) { if (mounted.current && current === operation.current) setError(message(cause)); }
     finally { submitting.current = false; if (mounted.current) setBusy(false); }
   }
+  const workspace = account?.workspaces.find(space => space.id === selectedSpace);
+  if (workspace && account && tokens) return <React.Suspense fallback={<p role="status">正在打开工作区…</p>}>
+    <AccountWorkspace key={workspace.id} base={base} workspace={workspace} userId={account.user.id} displayName={account.user.displayName} accessToken={tokens.accessToken} onClose={() => setSelectedSpace('')} />
+  </React.Suspense>;
   const input = 'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60';
   return <main className="min-h-screen bg-slate-50 px-4 py-10 text-slate-900 sm:py-16">
     <section className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8" aria-busy={busy}>
@@ -88,8 +105,7 @@ export default function SetupApp({ url }: { url: string }) {
       {!configError && !account && error && <button type="button" disabled={busy} onClick={() => setRevision(value => value + 1)} className="mt-4 text-sm text-blue-700 underline">重新检查部署状态</button>}
       {setup && !setup.setupRequired && inviteOpen ? <RedeemInvite base={base} token={inviteToken} onToken={setInviteToken} accessToken={tokens?.accessToken} onClose={() => setInviteOpen(false)} onRegistered={registeredEmail => { setEmail(registeredEmail); setInviteOpen(false); setInviteToken(''); setNotice('注册并加入成功，请登录。'); }} onJoined={async () => { if (tokens) setAccount(await call<Account>(base, '/api/me', undefined, tokens.accessToken)); setInviteOpen(false); setInviteToken(''); setNotice('已加入工作区。'); }} /> : account ? <div className="mt-5 space-y-4">
         <p>你好，{account.user.displayName}</p><p className="text-sm text-slate-500">{account.user.email}</p>
-        <ul className="space-y-3" aria-label="你的工作区">{account.workspaces.map(workspace => <li key={workspace.id} className="rounded-xl border border-slate-200 p-4"><strong>{workspace.name}</strong><p className="mt-1 text-sm text-slate-500">{workspace.role === 'owner' ? '空间所有者' : '空间成员'}</p>{workspace.role === 'owner' && tokens && <InvitePanel base={base} accessToken={tokens.accessToken} workspaceId={workspace.id} />}</li>)}</ul>
-        <p className="text-sm text-slate-600">账户和空间已创建。账户工作区的文档编辑入口将在后续阶段接入。</p>
+        <ul className="space-y-3" aria-label="你的工作区">{account.workspaces.map(workspace => <li key={workspace.id} className="rounded-xl border border-slate-200 p-4"><strong>{workspace.name}</strong><p className="mt-1 text-sm text-slate-500">{workspace.role === 'owner' ? '空间所有者' : '空间成员'}</p><button type="button" className="mt-2 rounded-lg border border-slate-300 px-3 py-1.5 text-sm" onClick={() => setSelectedSpace(workspace.id)}>进入工作区</button>{workspace.role === 'owner' && tokens && <InvitePanel base={base} accessToken={tokens.accessToken} workspaceId={workspace.id} />}</li>)}</ul>
         <button type="button" onClick={() => setInviteOpen(true)} className="text-sm text-blue-700 underline">使用邀请码加入其他空间</button>
         <button type="button" disabled={busy} onClick={logout} className="rounded-lg border border-slate-300 px-4 py-2 text-sm disabled:opacity-50">{busy ? '正在退出…' : '退出登录'}</button>
       </div> : setup && !configError && <>

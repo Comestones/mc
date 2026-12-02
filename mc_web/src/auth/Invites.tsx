@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { invitationUrl } from './desktopServer';
 import { ApiError, call } from './api';
 type Invite = { id: string; expires_at: string; max_uses: number; uses: number; revoked_at: string | null };
 const input = 'mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm';
@@ -24,7 +25,7 @@ export function InvitePanel({ base, accessToken, workspaceId }: { base: string; 
     <button type="button" className="text-sm text-blue-700 underline" onClick={()=>{setOpen(!open);if(!open)void action(reload);}}>邀请设置</button>
     {open && <section aria-label="邀请设置" className="mt-3 space-y-3 border-t pt-3">
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      <form className="space-y-3" onSubmit={event=>{event.preventDefault();void action(async()=>{const created=await call<{token:string}>(base,'/api/invites',{workspaceId,expiresInHours:hours,maxUses},accessToken);if(mounted.current)setLink(`${window.location.origin}${window.location.pathname}#invite=${created.token}`);await reload();});}}>
+      <form className="space-y-3" onSubmit={event=>{event.preventDefault();void action(async()=>{const created=await call<{token:string}>(base,'/api/invites',{workspaceId,expiresInHours:hours,maxUses},accessToken);if(mounted.current)setLink(invitationUrl(created.token, base));await reload();});}}>
         <label className="block text-sm">有效小时数（1–720）<input className={input} type="number" min={1} max={720} step={1} required value={hours} onChange={e=>setHours(Number(e.target.value))}/></label>
         <label className="block text-sm">可用次数（1–100）<input className={input} type="number" min={1} max={100} step={1} required value={maxUses} onChange={e=>setMaxUses(Number(e.target.value))}/></label>
         <button disabled={busy} className="rounded-lg bg-blue-600 px-3 py-2 text-sm text-white disabled:opacity-50">生成邀请链接</button>

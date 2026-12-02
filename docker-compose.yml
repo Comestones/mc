@@ -1,0 +1,108 @@
+name: mc
+services:
+  web:
+    networks: [frontend]
+    build: ./mc_web
+    ports:
+      - "${MC_WEB_BIND:-127.0.0.1}:${MC_WEB_PORT:-8080}:8080"
+    depends_on:
+      sync:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  sync:
+    networks: [frontend, storage]
+    build: ./mc_sync
+    environment:
+      MC_SYNC_HOST: 0.0.0.0
+      MC_SYNC_PORT: "1234"
+      MC_SYNC_PROXY_HOPS: ${MC_SYNC_PROXY_HOPS:-1}
+      MC_AUTH_MODE: required
+      MC_AUTH_SECRET: ${MC_AUTH_SECRET:?generate MC_AUTH_SECRET}
+      MC_SETUP_TOKEN: ${MC_SETUP_TOKEN:-}
+      MC_SYNC_ORIGINS: ${MC_SYNC_ORIGINS:-http://127.0.0.1:8080,http://localhost:8080,https://tauri.localhost}
+      MC_SYNC_DATABASE_URL: postgresql://mc:${MC_POSTGRES_PASSWORD:?generate MC_POSTGRES_PASSWORD}@postgres:5432/mc
+      MC_S3_ENDPOINT: http://minio:9000
+      MC_S3_REGION: us-east-1
+      MC_S3_BUCKET: mc-attachments
+      MC_S3_ACCESS_KEY_ID: ${MC_S3_ACCESS_KEY_ID:-mc-attachments-app}
+      MC_S3_SECRET_ACCESS_KEY: ${MC_S3_SECRET_ACCESS_KEY:?generate MC_S3_SECRET_ACCESS_KEY}
+      MC_S3_FORCE_PATH_STYLE: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      init-bucket:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:1234/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    stop_grace_period: 25s
+    restart: unless-stopped
+
+  postgres:
+    networks: [storage]
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: mc
+      POSTGRES_PASSWORD: ${MC_PG_ADMIN_PASSWORD:?generate MC_PG_ADMIN_PASSWORD}
+      MC_POSTGRES_PASSWORD: ${MC_POSTGRES_PASSWORD:?generate MC_POSTGRES_PASSWORD}
+    volumes:
+      - pg-data:/var/lib/postgresql
+      - ./deploy/postgres-init.sql:/docker-entrypoint-initdb.d/01-app.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "mc"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  minio:
+    networks: [storage]
+    build:
+      context: ./deploy
+      dockerfile: MinIO.Dockerfile
+    image: mc-local/minio:2025-10-15
+    pull_policy: build
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-mc-admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?generate MINIO_ROOT_PASSWORD}
+    volumes:
+      - object-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/minio/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  init-bucket:
+    networks: [storage]
+    image: mc-local/minio:2025-10-15
+    pull_policy: never
+    entrypoint: ["/usr/local/bin/init-bucket"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-mc-admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?generate MINIO_ROOT_PASSWORD}
+      MC_S3_ACCESS_KEY_ID: ${MC_S3_ACCESS_KEY_ID:-mc-attachments-app}
+      MC_S3_SECRET_ACCESS_KEY: ${MC_S3_SECRET_ACCESS_KEY:?generate MC_S3_SECRET_ACCESS_KEY}
+    depends_on:
+      minio:
+        condition: service_healthy
+    restart: "no"
+
+networks:
+  frontend: {}
+  storage:
+    internal: true
+
+volumes:
+  pg-data:
+  object-data:

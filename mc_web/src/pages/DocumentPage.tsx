@@ -1,7 +1,6 @@
 import React from 'react';
 import { PageTitleInput } from '../components/editor/PageTitleInput';
 import {
-  Image as ImageIcon,
   Smile,
   Calendar,
   Clock,
@@ -11,12 +10,8 @@ import { IconPicker } from '../components/common/IconPicker';
 import { BlockEditor } from '../components/editor/BlockEditor';
 import { cn } from '../utils/cn';
 
-const RANDOM_COVERS = [
-  'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=1600&auto=format&fit=crop',
-  'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?q=80&w=1600&auto=format&fit=crop',
-  'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?q=80&w=1600&auto=format&fit=crop',
-  'https://images.unsplash.com/photo-1518770660439-4636190af475?q=80&w=1600&auto=format&fit=crop',
-];
+import { PageCover } from '../components/editor/PageCover';
+import { TransferMenu } from '../transfer/TransferMenu';
 
 export const DocumentPage: React.FC = () => {
   const { activePageId, documents, updatePage } = useWorkspaceStore();
@@ -38,42 +33,9 @@ export const DocumentPage: React.FC = () => {
     updatePage(doc.id, { icon });
   };
 
-  const handleAddCover = () => {
-    const random = RANDOM_COVERS[Math.floor(Math.random() * RANDOM_COVERS.length)];
-    updatePage(doc.id, { coverImage: random });
-  };
-
-  const handleRemoveCover = () => {
-    updatePage(doc.id, { coverImage: undefined });
-  };
-
   return (
     <div className="flex-1 overflow-y-auto bg-background-light dark:bg-background-dark transition-colors pb-32">
-      {/* 1. 顶部封面图 (Cover) */}
-      {doc.coverImage ? (
-        <div className="group relative w-full h-48 sm:h-64 overflow-hidden">
-          <img
-            src={doc.coverImage}
-            alt="Cover"
-            className="w-full h-full object-cover"
-          />
-          <div className="absolute right-4 bottom-3 opacity-0 group-hover:opacity-100 flex items-center gap-2 transition-opacity bg-black/40 backdrop-blur-sm px-2 py-1 rounded-md text-xs text-white">
-            <button
-              onClick={handleAddCover}
-              className="hover:underline flex items-center gap-1"
-            >
-              <ImageIcon className="w-3.5 h-3.5" />
-              <span>更换封面</span>
-            </button>
-            <span>|</span>
-            <button onClick={handleRemoveCover} className="hover:underline">
-              移除封面
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="h-12" />
-      )}
+      <PageCover key={doc.id} pageId={doc.id} source={doc.coverImage} />
 
       {/* 2. 主页面内容限制容器 (Max Width Layout) */}
       <div className="max-w-4xl mx-auto px-6 sm:px-12">
@@ -90,15 +52,7 @@ export const DocumentPage: React.FC = () => {
                 <span>添加图标</span>
               </button>
             )}
-            {!doc.coverImage && (
-              <button
-                onClick={handleAddCover}
-                className="flex items-center gap-1 hover:text-text-primary-light dark:hover:text-text-primary-dark transition-colors"
-              >
-                <ImageIcon className="w-3.5 h-3.5" />
-                <span>添加封面</span>
-              </button>
-            )}
+
           </div>
 
           {/* 页面 Icon */}
@@ -121,6 +75,7 @@ export const DocumentPage: React.FC = () => {
               <Clock className="w-3 h-3" />
               最后更新 {new Date(doc.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </span>
+            <TransferMenu pageId={doc.id} />
           </div>
         </div>
 

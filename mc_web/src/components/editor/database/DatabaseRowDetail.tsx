@@ -499,6 +499,7 @@ export const DatabaseRowDetail: React.FC<DatabaseRowDetailProps> = ({
               className="min-h-[220px] rounded-lg border border-border-light/40 dark:border-border-dark/40 p-4 bg-neutral-50/20 dark:bg-neutral-900/10"
             >
               <BlockEditor
+                key={databaseId + '/' + row.id}
                 blocks={row.blocks || []}
                 onChange={(newBlocks) =>
                   updateDatabaseRowBlocks(databaseId, rowId, newBlocks)

@@ -49,7 +49,7 @@ test('configuration fails closed and password hashes are salted and bounded', as
 
 test('versioned migrations are idempotent; Drizzle relationships and SQL constraints are real', async () => {
   await Promise.all([auth.initialize(), auth.initialize()]);
-  assert.equal((await pool.query('SELECT count(*) FROM mc_auth_migrations')).rows[0].count, '2');
+  assert.equal((await pool.query('SELECT count(*) FROM mc_auth_migrations')).rows[0].count, '3');
   await assert.rejects(auth.db.insert(schema.memberships).values({ workspaceId: 'space-a', userId: bob, role: 'invalid' }));
   await assert.rejects(auth.db.insert(schema.memberships).values({ workspaceId: 'missing', userId: bob, role: 'editor' }));
   await assert.rejects(auth.db.insert(schema.documentMeta).values({ workspaceId: 'space-a', kind: 'page', id: 'page', createdBy: alice }));
@@ -165,4 +165,18 @@ test('HTTP throttles bounded credential attempts without trusting forwarded head
   const statuses = [];
   for (let i = 0; i < 32; i++) statuses.push((await request('/api/me')).status);
   assert.ok(statuses.includes(429)); assert.ok(statuses.every(status => [401,429].includes(status)));
+});
+
+test('private proxy chain keeps separate client limits and ignores earlier forwarded entries', async () => {
+  const proxied = await listenSyncServer(createSyncServer({ port: 0, databaseUrl: host.url, authMode: 'required', authSecret: secret, proxyHops: 2 }));
+  try {
+    const status = async chain => {
+      const result = await fetch(proxied.httpURL + '/api/setup', { headers: { 'X-Forwarded-For': chain } });
+      await result.arrayBuffer();
+      return result.status;
+    };
+    for (let i = 0; i < 30; i++) assert.equal(await status('198.51.100.5, 127.0.0.1'), 200);
+    assert.equal(await status('203.0.113.99, 198.51.100.5, 127.0.0.1'), 429);
+    assert.equal(await status('198.51.100.6, 127.0.0.1'), 200);
+  } finally { await proxied.destroy(); }
 });

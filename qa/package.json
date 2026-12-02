@@ -1,0 +1,15 @@
+{
+  "name": "mc-release-check",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node website.mjs",
+    "build:site": "node build-site.mjs",
+    "check:local": "node local-site.mjs --check",
+    "start": "node local-site.mjs"
+  },
+  "devDependencies": {
+    "fflate": "0.8.2",
+    "playwright-core": "1.56.1"
+  }
+}

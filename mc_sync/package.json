@@ -14,9 +14,11 @@
     "verify:day19": "npm test && node --test --test-timeout=60000 test/postgres.integration.mjs && node --test --test-timeout=60000 ../mc_web/scripts/verify-day19.mjs",
     "verify:day22": "npm test && node --test --test-timeout=60000 test/auth.integration.mjs",
     "verify:day23": "npm test && node --test --test-timeout=60000 test/setup.integration.mjs",
-    "verify:day24": "npm test && node --test --test-timeout=60000 test/invites.integration.mjs"
+    "verify:day24": "npm test && node --test --test-timeout=60000 test/invites.integration.mjs",
+    "verify:day25": "node --test --test-timeout=90000 test/assets.integration.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1181.0",
     "@hocuspocus/server": "4.7.1",
     "drizzle-orm": "0.45.4",
     "jose": "6.2.13",

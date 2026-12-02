@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mc workspace snapshot v2",
+  "type": "object",
+  "required": ["version", "timestamp", "workspace", "documents", "databases", "activePageId", "theme", "isSidebarCollapsed"],
+  "properties": {
+    "version": { "const": 2 },
+    "timestamp": { "type": "integer" },
+    "workspace": { "type": "object", "required": ["id", "name"], "properties": { "id": { "type": "string" }, "name": { "type": "string" } } },
+    "activePageId": { "type": "string" },
+    "isSidebarCollapsed": { "type": "boolean" },
+    "theme": { "enum": ["light", "dark"] },
+    "documents": { "type": "object", "additionalProperties": { "$ref": "#/$defs/page" } },
+    "databases": { "type": "object", "additionalProperties": { "$ref": "#/$defs/database" } }
+  },
+  "$defs": {
+    "block": {
+      "type": "object", "required": ["id", "type", "content"],
+      "properties": {
+        "id": { "type": "string" }, "type": { "enum": ["paragraph", "heading1", "heading2", "heading3", "bulletList", "numberedList", "todo", "code", "quote", "callout", "divider", "database", "image", "file"] },
+        "content": { "type": "string" }, "properties": { "type": "object" },
+        "children": { "type": "array", "items": { "$ref": "#/$defs/block" } }
+      }
+    },
+    "page": {
+      "type": "object", "required": ["id", "title", "parentId", "blocks"],
+      "properties": {
+        "id": { "type": "string" }, "title": { "type": "string" }, "parentId": { "type": ["string", "null"] },
+        "icon": { "type": "string" }, "coverImage": { "type": "string" }, "blocks": { "type": "array", "items": { "$ref": "#/$defs/block" } }
+      }
+    },
+    "database": {
+      "type": "object", "required": ["id", "title", "propertyOrder", "properties", "rowOrder", "rows"],
+      "properties": {
+        "id": { "type": "string" }, "title": { "type": "string" },
+        "propertyOrder": { "type": "array", "items": { "type": "string" } },
+        "rowOrder": { "type": "array", "items": { "type": "string" } },
+        "properties": { "type": "object", "additionalProperties": { "type": "object", "required": ["id", "name", "type"] } },
+        "rows": { "type": "object", "additionalProperties": {
+          "type": "object", "required": ["id", "databaseId", "cells"],
+          "properties": { "cells": { "type": "object" }, "blocks": { "type": "array", "items": { "$ref": "#/$defs/block" } } }
+        } }
+      }
+    }
+  }
+}

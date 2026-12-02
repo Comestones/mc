@@ -1,4 +1,6 @@
 import { createAuthService } from './auth/service.mjs';
+import * as Y from 'yjs';
+import { createAttachments, s3Config } from './attachments.mjs';
 import { authHttp } from './auth/http.mjs';
 import { createPostgresStore } from './postgresStore.mjs';
 import { createPersistence } from './persistence.mjs';
@@ -26,8 +28,9 @@ export function readConfig(env = process.env) {
   if (authMode === 'local' && (!['127.0.0.1', '::1', 'localhost'].includes(address) || env.MC_AUTH_SECRET)) throw new Error('Local mode requires loopback and no authentication secret');
   if (authMode === 'required' && (!env.MC_SYNC_DATABASE_URL || Buffer.byteLength(env.MC_AUTH_SECRET || '') < 32)) throw new Error('Required authentication needs PostgreSQL and a secret of at least 32 bytes');
   if (env.MC_SETUP_TOKEN && (authMode !== 'required' || Buffer.byteLength(env.MC_SETUP_TOKEN) < 32)) throw new Error('MC_SETUP_TOKEN requires authenticated mode and at least 32 bytes');
-  return { setupToken: env.MC_SETUP_TOKEN || undefined, authMode, authSecret: env.MC_AUTH_SECRET, address, port: integer(env.MC_SYNC_PORT, 1234, 1, 65535, 'MC_SYNC_PORT'),
+  return { s3: s3Config(env), setupToken: env.MC_SETUP_TOKEN || undefined, authMode, authSecret: env.MC_AUTH_SECRET, address, port: integer(env.MC_SYNC_PORT, 1234, 1, 65535, 'MC_SYNC_PORT'),
     databaseUrl: env.MC_SYNC_DATABASE_URL?.trim() || undefined,
+    proxyHops: integer(env.MC_SYNC_PROXY_HOPS, 0, 0, 8, 'MC_SYNC_PROXY_HOPS'),
     debounce: integer(env.MC_SYNC_STORE_DEBOUNCE_MS, 500, 0, 60000, 'MC_SYNC_STORE_DEBOUNCE_MS'),
     maxDebounce: integer(env.MC_SYNC_STORE_MAX_DEBOUNCE_MS, 5000, 1, 300000, 'MC_SYNC_STORE_MAX_DEBOUNCE_MS'),
     timeout: integer(env.MC_SYNC_TIMEOUT_MS, 60000, 1000, 300000, 'MC_SYNC_TIMEOUT_MS'), origins };
@@ -46,15 +49,27 @@ export function validRoom(name) {
   });
 }
 export function createSyncServer(options = {}) {
-  const { origins = DEFAULT_ORIGINS, databaseUrl, snapshotStore, persistenceRetryMs, authMode = 'local', authSecret, setupToken, ...configuration } = options;
+  const { origins = DEFAULT_ORIGINS, databaseUrl, snapshotStore, persistenceRetryMs, authMode = 'local', authSecret, setupToken, s3, proxyHops = 0, ...configuration } = options;
   if (!['local', 'required'].includes(authMode)) throw new Error('Invalid authentication mode');
   if (authMode === 'local' && (authSecret || !['127.0.0.1', '::1', 'localhost'].includes(configuration.address || '127.0.0.1'))) throw new Error('Local mode requires loopback and no authentication secret');
   const auth = authMode === 'required' ? createAuthService({ databaseUrl, secret: authSecret, setupToken }) : null;
-  const handleAuth = auth ? authHttp(auth, origins) : null;
+  if (s3 && !auth) throw new Error('S3 attachments require authenticated mode');
+  const attachments = s3 ? createAttachments(s3) : null;
   const authConnections = new Set();
   const denied = { code: 4401, reason: 'Authorization expired or revoked' };
   const store = snapshotStore ?? (databaseUrl ? createPostgresStore({ url: databaseUrl }) : null);
   const persistence = store ? createPersistence(store, { retryMs: persistenceRetryMs }) : null;
+  async function readState(name, kind) {
+    const document = server.hocuspocus.documents.get(name);
+    const root = kind === 'database' ? 'database' : 'page';
+    if (document && document.getMap(root).has('schema')) return Y.encodeStateAsUpdate(document);
+    const update = await store?.load(name);
+    if (!update) return null;
+    const copy = new Y.Doc();
+    try { Y.applyUpdate(copy, update); return copy.getMap(root).has('schema') ? update : null; }
+    finally { copy.destroy(); }
+  }
+  const handleAuth = auth ? authHttp(auth, origins, attachments, readState, proxyHops) : null;
   const server = new Server({
     name: 'mc-sync', address: '127.0.0.1', port: 1234, timeout: 60000,
     stopOnSignals: false, quiet: true, debounce: 500, maxDebounce: 5000,
@@ -131,6 +146,7 @@ export function createSyncServer(options = {}) {
     await destroy();
     for (const socket of sockets) socket.destroy();
     await persistence?.close();
+    attachments?.close();
     await auth?.close();
   })().catch(error => { shutdown = undefined; throw error; });
   return server;
